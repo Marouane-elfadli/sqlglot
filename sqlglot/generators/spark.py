@@ -225,6 +225,24 @@ class SparkGenerator(Spark2Generator):
 
         return self.func("DATEDIFF", end, start)
 
+    def extract_sql(self, expression: exp.Extract) -> str:
+        part = expression.this
+        if not (isinstance(part, exp.Var) and part.name.upper() == "EPOCH"):
+            return super().extract_sql(expression)
+
+        value = expression.expression
+        inner = value.unnest()
+        if isinstance(inner, exp.Sub) and not isinstance(inner.expression, exp.Interval):
+            result: exp.Expr = exp.UnixSeconds(this=inner.this) - exp.UnixSeconds(
+                this=inner.expression
+            )
+            if isinstance(expression.parent, (exp.Binary, exp.Unary)):
+                result = exp.paren(result, copy=False)
+        else:
+            result = exp.UnixSeconds(this=inner)
+
+        return self.sql(result)
+
     def placeholder_sql(self, expression: exp.Placeholder) -> str:
         if not expression.args.get("widget"):
             return super().placeholder_sql(expression)
