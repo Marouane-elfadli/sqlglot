@@ -26,6 +26,43 @@ class TestSpark(Validator):
             },
         )
 
+    def test_extract_epoch(self):
+        for dialect in ("spark", "databricks"):
+            with self.subTest(dialect=dialect):
+                for read, sql, expected in (
+                    (
+                        "postgres",
+                        "SELECT EXTRACT(EPOCH FROM ts) FROM t",
+                        "SELECT UNIX_SECONDS(ts) FROM t",
+                    ),
+                    (
+                        "duckdb",
+                        "SELECT EXTRACT(EPOCH FROM ts) FROM t",
+                        "SELECT UNIX_SECONDS(ts) FROM t",
+                    ),
+                    (
+                        "postgres",
+                        "SELECT EXTRACT(EPOCH FROM (TIMESTAMP '2024-03-12 09:00:00' - TIMESTAMP '2024-03-10 08:59:59'))",
+                        "SELECT UNIX_SECONDS(CAST('2024-03-12 09:00:00' AS TIMESTAMP)) - UNIX_SECONDS(CAST('2024-03-10 08:59:59' AS TIMESTAMP))",
+                    ),
+                    (
+                        "postgres",
+                        "SELECT EXTRACT(EPOCH FROM (a - b)) * 1000 FROM t",
+                        "SELECT (UNIX_SECONDS(a) - UNIX_SECONDS(b)) * 1000 FROM t",
+                    ),
+                    (
+                        "postgres",
+                        "SELECT EXTRACT(EPOCH FROM ts - INTERVAL '1' DAY) FROM t",
+                        "SELECT UNIX_SECONDS(ts - INTERVAL '1' DAY) FROM t",
+                    ),
+                    (
+                        "postgres",
+                        "SELECT EXTRACT(YEAR FROM ts) FROM t",
+                        "SELECT EXTRACT(YEAR FROM ts) FROM t",
+                    ),
+                ):
+                    self.assertEqual(parse_one(sql, read=read).sql(dialect), expected)
+
     def test_trunc_unknown_format(self):
         sql = "TRUNC(CAST('2024-05-15' AS DATE), 'WW')"
         self.assertEqual(self.parse_one(sql).sql("spark", unsupported_level=ErrorLevel.RAISE), sql)
